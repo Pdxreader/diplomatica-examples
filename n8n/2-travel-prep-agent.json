@@ -1,0 +1,149 @@
+{
+  "name": "Zero-key travel prep agent (Diplomatica MCP)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Travel prep agent\nChat: *\"Going to Japan 28 Dec to 5 Jan\"* and get currency, time difference, public holidays during the trip, airports, languages and leaders, each with its source.\n\n**Diplomatica needs no key.** The MCP Client tool points at https://diplomatica.io/mcp. Add your own chat model credential (Anthropic shown; swap in OpenAI, Gemini or Ollama).\n\nFor Telegram, replace *When chat message received* with a Telegram Trigger and send the agent's output with a Telegram node.",
+        "width": 520,
+        "height": 340
+      },
+      "id": "1b92901d-947d-4638-bc77-ed4702b8781c",
+      "name": "Note 2256",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "96066b7d-5288-47a5-9e06-f8c4e46392b5",
+      "name": "When chat message received",
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "353760d6-0092-4bdd-a98f-7782414ebc38"
+    },
+    {
+      "parameters": {
+        "options": {
+          "systemMessage": "=You are a travel prep assistant. Today is {{ $now.toFormat('cccc d LLLL yyyy') }}.\nWhen someone names a destination (and maybe travel dates), use the Diplomatica tools:\n1. search_countries to find the country id.\n2. get_country with categories [\"travel\"] for time zones, UTC offset, weekend days and public holidays.\n3. get_facts for economy.exchange_rates, transportation.major_airports, government.capital, people.languages and government.leaders.\nReply with: local currency and exchange rate, time difference, public holidays that fall inside the trip dates (or the next three if no dates), weekend days, main airports, capital, languages and who leads the country.\nOnly use figures the tools return. Give each figure its year and end with the source links (the \"url\" of each fact). Keep it short and friendly."
+        }
+      },
+      "id": "15681251-0ebf-490b-991d-a937757fa0e8",
+      "name": "Travel prep agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "id",
+          "value": "claude-opus-5-5"
+        },
+        "options": {}
+      },
+      "id": "76010e02-5db0-4c47-91da-66e4d6dd45fc",
+      "name": "Chat model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.3,
+      "position": [
+        120,
+        240
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "9f2a5590-93d8-486f-a70f-5a78f2d91770",
+      "name": "Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        280,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "endpointUrl": "https://diplomatica.io/mcp",
+        "serverTransport": "httpStreamable",
+        "include": "all",
+        "options": {}
+      },
+      "id": "00d444ee-57e1-420c-8494-bb3472aeda52",
+      "name": "Diplomatica MCP",
+      "type": "@n8n/n8n-nodes-langchain.mcpClientTool",
+      "typeVersion": 1.2,
+      "position": [
+        440,
+        240
+      ]
+    }
+  ],
+  "connections": {
+    "When chat message received": {
+      "main": [
+        [
+          {
+            "node": "Travel prep agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chat model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Travel prep agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "Travel prep agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Diplomatica MCP": {
+      "ai_tool": [
+        [
+          {
+            "node": "Travel prep agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "pinData": {},
+  "tags": [],
+  "description": "Chat travel assistant using the free Diplomatica MCP server: currency, time zone, holidays, airports, leaders, cited."
+}

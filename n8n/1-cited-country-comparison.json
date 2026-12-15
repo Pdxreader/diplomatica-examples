@@ -1,0 +1,186 @@
+{
+  "name": "Cited country comparison (Diplomatica, no API keys)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Cited country comparison\nType two countries, get a side-by-side table where every figure has its year and a numbered source link.\n\n**No API keys and no sign-up.** Data: free Diplomatica Factbook API (diplomatica.io/v1/).\n\nOpen the form: click *Compare two countries*, then *Test step* or copy the production form URL after you activate the workflow.\n\nWant an LLM-written brief on top? Send the `markdown` field from *Build cited comparison* to any AI node.",
+        "width": 480,
+        "height": 320
+      },
+      "id": "3f38e361-52ae-481b-880c-7ea832cb35b6",
+      "name": "Note a503",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -360
+      ]
+    },
+    {
+      "parameters": {
+        "formTitle": "Compare two countries",
+        "formDescription": "Cited figures from the Diplomatica Factbook. Names in 9 languages and ISO codes work.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Country A",
+              "placeholder": "Japan",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Country B",
+              "placeholder": "South Korea",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "817144b7-d2a9-4880-8415-8bbdc07e8bf4",
+      "name": "Compare two countries",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "db1eb8d6-8435-4c77-b784-3ef2cb7e4a53"
+    },
+    {
+      "parameters": {
+        "url": "https://diplomatica.io/v1/entities.json",
+        "options": {}
+      },
+      "id": "ed5eb192-fdcf-42b9-a8e9-83158070eea7",
+      "name": "Get country list",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Turns the two names typed in the form into Diplomatica ids.\n// Names work in English, Spanish, Chinese, Japanese, Korean, Arabic, French,\n// Portuguese and German, and so do ISO codes (\"JP\", \"KOR\").\nconst form = $('Compare two countries').first().json;\nconst places = $input.first().json.data;\nconst norm = (s) => String(s ?? '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^\\p{L}\\p{N}]+/gu, ' ').trim();\nconst find = (q) => {\n  const n = norm(q);\n  return places.find((p) => norm(p.name) === n || p.id === n.replace(/ /g, '-') || norm(p.iso3) === n || norm(p.iso2) === n || Object.values(p.names ?? {}).map(norm).includes(n))\n    ?? places.find((p) => norm(p.name).startsWith(n));\n};\nreturn [form['Country A'], form['Country B']].map((q) => {\n  const p = find(q);\n  if (!p) throw new Error(`No country matches \"${q}\". Try its English name or ISO code.`);\n  return { json: { id: p.id, name: p.name } };\n});\n"
+      },
+      "id": "7fed85af-a14c-48ca-8cdd-e7a3d2eca089",
+      "name": "Match names to ids",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://diplomatica.io/v1/entities/{{ $json.id }}.json",
+        "options": {}
+      },
+      "id": "4ffe529b-0618-4b33-800e-df33703856dc",
+      "name": "Get country facts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Builds the cited comparison from the two country records.\n// Every figure keeps its period and a numbered link to its source.\nconst FIELDS = [\n  'people.population', 'economy.gdp_nominal', 'economy.gdp_per_capita_ppp', 'economy.gdp_growth_real',\n  'economy.exchange_rates', 'people.life_expectancy', 'communications.internet_users',\n  'travel.utc_offset', 'transportation.major_airports', 'government.capital', 'government.leaders',\n];\nconst [a, b] = $input.all().map((item) => item.json);\nconst fact = (country, key) => Object.values(country.facts).flat().find((f) => f.field === key);\nconst text = (v) => v == null ? '' : typeof v !== 'object' ? String(v)\n  : Array.isArray(v) ? v.map(text).join('; ')\n  : Object.entries(v).filter(([k]) => k !== 'note').map(([k, x]) => (k === 'text' ? text(x) : `${k}: ${text(x)}`)).join('; ');\nconst big = (n) => (n >= 1e12 ? `${(n / 1e12).toFixed(2)} trillion` : n >= 1e9 ? `${(n / 1e9).toFixed(1)} billion` : null);\nconst show = (f) => {\n  const v = f.value;\n  if (v && typeof v === 'object' && !Array.isArray(v) && v.name) return String(v.name);\n  if (Array.isArray(v) && v.length > 5) return `${v.slice(0, 5).map(text).join('; ')} and ${v.length - 5} more`;\n  if (f.value_num != null && typeof v !== 'object') {\n    const n = big(Number(f.value_num)) ?? Number(f.value_num).toLocaleString('en-US', { maximumFractionDigits: 2 });\n    return f.unit === '%' ? `${n}%` : f.unit === 'USD' ? `$${n}` : f.unit ? `${n} ${f.unit}` : n;\n  }\n  return text(f.value);\n};\nconst esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\n\nconst sources = [];\nconst cite = (f) => { sources.push(f); return sources.length; };\nconst cell = (f) => (f ? { value: show(f), period: f.period ?? 'latest', ref: cite(f) } : null);\nconst rows = [];\nfor (const key of FIELDS) {\n  const fa = fact(a, key);\n  const fb = fact(b, key);\n  if (!fa && !fb) continue;\n  rows.push({ label: (fa ?? fb).label, a: cell(fa), b: cell(fb), different_years: !!(fa && fb && fa.period !== fb.period) });\n}\n\nconst nameA = a.entity.name;\nconst nameB = b.entity.name;\nconst md = [\n  `## ${nameA} vs ${nameB}`,\n  '',\n  `| | ${nameA} | ${nameB} |`,\n  '| --- | --- | --- |',\n  ...rows.map((r) => `| ${r.label}${r.different_years ? ' (different years)' : ''} | ${r.a ? `${r.a.value} (${r.a.period}) [${r.a.ref}]` : 'n/a'} | ${r.b ? `${r.b.value} (${r.b.period}) [${r.b.ref}]` : 'n/a'} |`),\n  '',\n  '### Sources',\n  ...sources.map((f, i) => `${i + 1}. ${f.cite}`),\n].join('\\n');\n\nconst td = (c) => (c ? `${esc(c.value)} <small>(${esc(c.period)}) <a href=\"#s${c.ref}\">[${c.ref}]</a></small>` : 'n/a');\nconst html = `<!doctype html><meta charset=\"utf-8\"><title>${esc(nameA)} vs ${esc(nameB)}</title>\n<style>body{font:15px/1.5 system-ui,sans-serif;max-width:900px;margin:2rem auto;padding:0 1rem}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #ddd;padding:.5rem;text-align:left;vertical-align:top}small{color:#666}ol{font-size:13px}</style>\n<h1>${esc(nameA)} vs ${esc(nameB)}</h1>\n<table><tr><th></th><th>${esc(nameA)}</th><th>${esc(nameB)}</th></tr>\n${rows.map((r) => `<tr><th>${esc(r.label)}${r.different_years ? ' <small>(different years)</small>' : ''}</th><td>${td(r.a)}</td><td>${td(r.b)}</td></tr>`).join('\\n')}\n</table>\n<h2>Sources</h2><ol>${sources.map((f, i) => `<li id=\"s${i + 1}\">${esc(f.cite)} <a href=\"${esc(f.url)}\">link</a></li>`).join('')}</ol>\n<p><small>Data: <a href=\"https://diplomatica.io/\">Diplomatica Factbook</a>. Each figure keeps the license of its source.</small></p>`;\n\nreturn [{ json: { title: `${nameA} vs ${nameB}`, markdown: md, html, rows, sources: sources.map((f) => ({ cite: f.cite, url: f.url, license: f.license?.name })) } }];\n"
+      },
+      "id": "80e5a5b9-0c39-4bd1-9a44-28ed820006af",
+      "name": "Build cited comparison",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "respondWith": "showText",
+        "responseText": "={{ $json.html }}"
+      },
+      "id": "b9a9a664-be6e-4885-b71f-6c2f95d4b39c",
+      "name": "Show the comparison",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        0
+      ],
+      "webhookId": "b3e7c87e-db03-407b-9995-e769985682d9"
+    }
+  ],
+  "connections": {
+    "Compare two countries": {
+      "main": [
+        [
+          {
+            "node": "Get country list",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get country list": {
+      "main": [
+        [
+          {
+            "node": "Match names to ids",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match names to ids": {
+      "main": [
+        [
+          {
+            "node": "Get country facts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get country facts": {
+      "main": [
+        [
+          {
+            "node": "Build cited comparison",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build cited comparison": {
+      "main": [
+        [
+          {
+            "node": "Show the comparison",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "pinData": {},
+  "tags": [],
+  "description": "Two countries in, a cited comparison table out. Free Diplomatica Factbook API, no keys."
+}

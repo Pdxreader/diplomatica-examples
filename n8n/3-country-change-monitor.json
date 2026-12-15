@@ -1,0 +1,181 @@
+{
+  "name": "Country change monitor to Slack or Discord (Diplomatica, no API keys)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Country change monitor\nEvery morning, checks the Diplomatica World Monitor for changes to the countries on your watchlist (new leaders, travel advisory changes, data refreshes) and posts them to Slack or Discord.\n\n**No API keys.** Set your countries and an incoming webhook URL in *Watchlist*. Leave countries empty to get everything.\n\nFeeds: https://diplomatica.io/v1/monitor.json (also RSS: /world-monitor/feed.xml)",
+        "width": 480,
+        "height": 320
+      },
+      "id": "0f209e5b-d744-435b-ad93-1d0b27accb5a",
+      "name": "Note de40",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -380
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "2cf2f2e3-32ff-45dc-9443-718ba8689bf4",
+      "name": "Every morning",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "4facac8f-9e02-4727-9723-ecda893318d5",
+              "name": "countries",
+              "value": "japan, mexico, israel",
+              "type": "string"
+            },
+            {
+              "id": "ac0ed69d-25a3-4df2-93b9-5962093a96ee",
+              "name": "lookback_days",
+              "value": 1,
+              "type": "number"
+            },
+            {
+              "id": "2b1c49f1-5a8b-4a6c-a0fa-b25f833b186b",
+              "name": "include_security",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "f3c8751e-f92c-4e33-acb3-de874699151d",
+              "name": "webhook_url",
+              "value": "https://hooks.slack.com/services/PASTE/YOUR/WEBHOOK",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "98fbb5e1-fb68-4b76-a54c-3e93b19a3cbb",
+      "name": "Watchlist",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://diplomatica.io/v1/monitor.json",
+        "options": {}
+      },
+      "id": "9ff2ea6e-48a0-4ab1-8032-9caaf3b8aa67",
+      "name": "Get World Monitor",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Keeps the World Monitor events from the last few days that touch a country on\n// your watchlist, and writes one chat message for them (or nothing at all).\nconst settings = $('Watchlist').first().json;\nconst watch = String(settings.countries).split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);\nconst since = new Date(Date.now() - Number(settings.lookback_days) * 86400000).toISOString().slice(0, 10);\nconst events = $input.first().json.data;\n\nconst touches = (e) => watch.length === 0\n  || watch.includes(e.entity?.id) || watch.includes(e.entity?.name?.toLowerCase())\n  || (e.changes ?? []).some((c) => watch.includes(c.entity) || watch.includes(String(c.name).toLowerCase()));\n\nconst hits = events.filter((e) => e.date >= since && touches(e) && (settings.include_security || e.section !== 'security'));\nif (hits.length === 0) return [];\n\nconst line = (e) => {\n  const mine = (e.changes ?? []).filter((c) => watch.includes(c.entity) || watch.includes(String(c.name).toLowerCase()));\n  const detail = e.type === 'update' && mine.length\n    ? `\\n   ${mine.slice(0, 5).map((c) => `${c.name}: ${c.label} now ${c.current?.period ?? 'updated'}`).join('; ')}${mine.length > 5 ? ` and ${mine.length - 5} more` : ''}`\n    : '';\n  return `- ${e.date} · ${e.title}: ${e.summary}${detail}\\n   ${e.page}`;\n};\nconst text = `Diplomatica World Monitor: ${hits.length} change${hits.length === 1 ? '' : 's'} for ${watch.join(', ') || 'all countries'} since ${since}\\n${hits.map(line).join('\\n')}\\nSource: Diplomatica Factbook (https://diplomatica.io/world-monitor/)`;\n\nreturn [{ json: { text, content: text.slice(0, 2000), events: hits.map((e) => ({ id: e.id, date: e.date, type: e.type, title: e.title, page: e.page, cite: e.cite })) } }];\n"
+      },
+      "id": "8445908b-4e06-4271-becd-c37b8e583c54",
+      "name": "Keep my countries",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "alwaysOutputData": false
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Watchlist').first().json.webhook_url }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: $json.text, content: $json.content }) }}",
+        "options": {}
+      },
+      "id": "707f7c29-b611-432d-8281-3d7325058fd8",
+      "name": "Post to Slack or Discord",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Every morning": {
+      "main": [
+        [
+          {
+            "node": "Watchlist",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Watchlist": {
+      "main": [
+        [
+          {
+            "node": "Get World Monitor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get World Monitor": {
+      "main": [
+        [
+          {
+            "node": "Keep my countries",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep my countries": {
+      "main": [
+        [
+          {
+            "node": "Post to Slack or Discord",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "pinData": {},
+  "tags": [],
+  "description": "Daily digest of Diplomatica World Monitor changes for your watchlist countries, posted to a Slack or Discord webhook."
+}

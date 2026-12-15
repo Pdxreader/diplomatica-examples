@@ -1,0 +1,2 @@
+crewai[anthropic]>=1.15
+mcp>=1.20
