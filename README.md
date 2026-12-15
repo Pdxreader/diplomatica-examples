@@ -31,6 +31,8 @@ You bring an LLM key only for the templates that use an LLM. Two of the n8n temp
 | CrewAI | `Agent(..., mcps=["https://diplomatica.io/mcp"])` |
 | n8n | MCP Client Tool node, endpoint `https://diplomatica.io/mcp`, transport HTTP Streamable, authentication None |
 
+**Install as a plugin.** This repo is also an agent plugin: `.cursor-plugin/plugin.json` plus `mcp.json` (and `.mcp.json` for the Open Plugins format) add the remote server, with no key, to Cursor and other clients that read plugins.
+
 Tools: `search_countries`, `get_country`, `get_facts`, `rank_countries`, `list_fields`, `recent_changes`. Docs: <https://diplomatica.io/mcp-server/>.
 
 ## Data
