@@ -1,0 +1,13 @@
+{
+  "name": "diplomatica-factbook",
+  "displayName": "Diplomatica Factbook",
+  "description": "Cited facts on 261 countries and territories (population, economy, government, leaders, holidays, travel advisories) from the free Diplomatica Factbook MCP server. No key, read-only.",
+  "version": "1.0.0",
+  "author": { "name": "Diplomatica", "email": "hello@diplomatica.io", "url": "https://diplomatica.io" },
+  "homepage": "https://diplomatica.io/mcp-server/",
+  "repository": "https://github.com/Pdxreader/diplomatica-examples",
+  "license": "MIT",
+  "keywords": ["countries", "geography", "world-factbook", "open-data", "citations", "mcp"],
+  "logo": "assets/logo.svg",
+  "mcpServers": "mcp.json"
+}
